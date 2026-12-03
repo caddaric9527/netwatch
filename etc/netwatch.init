@@ -1,0 +1,64 @@
+#!/bin/sh /etc/rc.common
+# netwatch - 设备连接 / 断开时间记录服务
+# 配置：uci set netwatch.main.port=8765 && uci commit netwatch
+
+START=99
+STOP=10
+USE_PROCD=1
+
+PROG=/usr/lib/netwatch/netwatch.py
+PYTHON=/usr/bin/python3
+
+start_service() {
+	config_load netwatch
+
+	local enabled port host lan interval grace user passwd mock
+	config_get_bool enabled main enabled 1
+	if [ "$enabled" != "1" ]; then
+		logger -t netwatch "已禁用，跳过启动"
+		return 0
+	fi
+
+	config_get port        main port          8765
+	config_get host        main host          0.0.0.0
+	config_get lan         main lan           br-lan
+	config_get interval    main interval      10
+	config_get grace       main offline_grace 30
+	config_get user        main user          ""
+	config_get passwd      main password      ""
+	config_get mock        main mock          0
+
+	if [ ! -f "$PROG" ]; then
+		logger -t netwatch "程序不存在：$PROG"
+		return 1
+	fi
+	if [ ! -x "$PYTHON" ]; then
+		logger -t netwatch "缺少 python3，请先 opkg install python3-light python3-sqlite3"
+		return 1
+	fi
+
+	mkdir -p /etc/netwatch
+
+	procd_open_instance
+	procd_set_param command "$PYTHON" "$PROG"
+	procd_set_param env \
+		NETWATCH_DB=/etc/netwatch/netwatch.db \
+		NETWATCH_HOST="$host" \
+		NETWATCH_PORT="$port" \
+		NETWATCH_LAN="$lan" \
+		NETWATCH_INTERVAL="$interval" \
+		NETWATCH_OFFLINE_GRACE="$grace"
+	[ -n "$user" ] && procd_set_param env NETWATCH_USER="$user" NETWATCH_PASS="$passwd"
+	[ "$mock" = "1" ] && procd_set_param env NETWATCH_MOCK=1
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param limits nofile="1024 1024"
+	procd_close_instance
+
+	logger -t netwatch "启动完成，监听 ${host}:${port}"
+}
+
+stop_service() {
+	logger -t netwatch "已停止"
+}

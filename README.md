@@ -1,0 +1,125 @@
+# netwatch
+
+iStoreOS / OpenWrt 上的**设备连接与断开时间记录**工具。
+
+只做一件事：谁在什么时间连上、什么时间断开、在线多久。不采集任何流量数据。
+
+单文件 Python 服务 + 内置 Web 界面，无需 LuCI 插件、无需外部数据库、无 CDN 依赖，断网环境照常使用。
+
+![界面预览](docs/screenshot.png)
+
+```
+┌─────────────┐  iw station dump  ┌──────────┐  SQLite   ┌───────────┐
+│  wlan0/1    │──────────────────▶│          │──────────▶│  devices  │
+├─────────────┤  dhcp.leases      │ Collector│           │  sessions │
+│  br-lan     │──────────────────▶│          │           └─────┬─────┘
+└─────────────┘  ip neigh         └──────────┘                 │
+                                        HTTP API (8765) ◀──────┘
+                                              │
+                                        Web 界面（单页）
+```
+
+## 功能
+
+- **连接 / 断开事件**：记录每台设备每次上线、下线的时间点
+- **在线时长**：本次在线已持续多久、历史每次连接持续多久
+- **会话历史**：按设备查看全部连接记录，含起止时间与时长
+- **实时在线状态**：设备是否在线、接入方式（无线 / 有线）、无线信号强度、当前 IP
+- **今日概览**：今日上线次数、下线次数、新增设备数
+- **设备别名**：给 MAC 起中文名（如「客厅电视」），重启后保留
+- **自动清理**：会话记录默认保留 90 天
+
+## 环境要求
+
+| 项目 | 要求 |
+|---|---|
+| 系统 | iStoreOS / OpenWrt 21.02+ |
+| 运行时 | `python3-light`、`python3-sqlite3`（约 8 MB） |
+| 内存占用 | 常驻约 15 MB |
+| 磁盘占用 | 30 台设备约 1 MB/月（纯时间记录，体积很小） |
+
+安装脚本会自动补齐依赖。
+
+## 安装
+
+把整个 `netwatch` 目录上传到路由器（如 `/tmp/netwatch`），然后：
+
+```sh
+cd /tmp/netwatch
+sh install.sh
+```
+
+安装完成后浏览器打开 `http://<路由器IP>:8765`。
+
+常用变体：
+
+```sh
+sh install.sh --port 9000          # 更换端口
+sh install.sh --auth admin:123456  # 开启 HTTP Basic 认证
+sh install.sh --mock               # 用模拟数据预览界面效果
+```
+
+## 配置
+
+配置走 UCI，改完 `uci commit` 后重启服务生效：
+
+```sh
+uci set netwatch.main.port=8765          # 监听端口
+uci set netwatch.main.lan='br-lan'       # LAN 网桥名
+uci set netwatch.main.interval=10        # 采集周期（秒）
+uci set netwatch.main.offline_grace=30   # 离线判定宽限（秒）
+uci set netwatch.main.user='admin'       # 可选认证
+uci set netwatch.main.password='pass'
+uci commit netwatch
+/etc/init.d/netwatch restart
+```
+
+运维命令：
+
+```sh
+/etc/init.d/netwatch status     # 运行状态
+logread -e netwatch             # 查看上下线日志
+sqlite3 /etc/netwatch/netwatch.db '.tables'
+```
+
+卸载：`sh uninstall.sh`（保留数据），`sh uninstall.sh -p`（连数据一起删）。
+
+## HTTP API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/summary` | 在线数、今日上/下线次数、新增设备数 |
+| GET | `/api/devices` | 设备列表（在线状态、接入方式、会话时长） |
+| GET | `/api/events?limit=60` | 上下线事件流 |
+| GET | `/api/sessions?mac=` | 单设备连接历史 |
+| POST | `/api/alias` | `{"mac":"..","alias":"客厅电视"}` |
+| POST | `/api/forget` | `{"mac":".."}` 删除该设备全部记录 |
+
+## 工作原理
+
+- **无线设备**：每 `interval` 秒执行 `iw dev <if> station dump`，客户端出现在列表里即判在线；消失超过 `offline_grace` 秒判离线。同时读取该输出里的 `signal` 字段用于展示信号强度，**不读取任何字节计数**。
+- **有线设备**：读取 dnsmasq 的 `/tmp/dhcp.leases` 并交叉校验 `ip neigh` 的 ARP 状态判定在线。
+- **会话**：一次「上线 → 下线」记一条 session。设备在宽限期内重新出现（如 Wi-Fi 漫游）不会断开重建，避免产生碎片记录。
+- **进程重启**：未关闭的会话会被接管，不会把同一段在线拆成两条。
+
+## 说明
+
+1. 时间精度为采集周期（默认 10 秒），断开时间最多滞后一个宽限期 + 一个周期。
+2. 设备首次被发现时记录 `first_seen`，此前的历史无法补记。
+3. 停机期间（重启、断电）的上下线事件无法补记；重启后仍在线且在会话表中的设备会延续为同一会话。
+4. 从 1.0（含流量统计）升级时，数据库会自动迁移，`samples` 表与流量字段被丢弃，设备、别名、会话历史保留。
+
+## 目录结构
+
+```
+netwatch/
+├── netwatch.py          # 服务主程序（采集 + 存储 + API）
+├── web/index.html       # 单页前端
+├── etc/netwatch.init    # procd 服务脚本 → /etc/init.d/netwatch
+├── etc/netwatch.config  # 默认配置 → /etc/config/netwatch
+├── docs/                # 界面截图
+├── install.sh
+└── uninstall.sh
+```
+
+运行时目录：`/usr/lib/netwatch`（程序）、`/etc/netwatch/netwatch.db`（数据）。

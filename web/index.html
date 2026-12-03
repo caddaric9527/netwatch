@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>netwatch · 设备连接记录</title>
+<style>
+  :root{
+    --bg:#0a0e14; --bg-soft:#0e131b; --card:#111823; --card-2:#151d29;
+    --line:rgba(255,255,255,.07); --line-strong:rgba(255,255,255,.12);
+    --txt:#e6edf5; --txt-2:#93a1b3; --txt-3:#5f6c7e;
+    --down:#38bdf8; --up:#a78bfa; --ok:#34d399; --warn:#fbbf24; --off:#475569;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(900px 500px at 12% -10%, rgba(56,189,248,.10), transparent 60%),
+      radial-gradient(800px 500px at 88% 0%, rgba(167,139,250,.10), transparent 55%),
+      var(--bg);
+    color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px; line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+
+  .wrap{max-width:1320px;margin:0 auto;padding:22px 20px 48px}
+
+  /* ---------- 顶栏 ---------- */
+  header{display:flex;align-items:center;gap:14px;margin-bottom:22px;flex-wrap:wrap}
+  .logo{
+    width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+    background:linear-gradient(150deg,#1e3a5f,#0f2437);border:1px solid rgba(56,189,248,.35);
+    box-shadow:0 0 22px rgba(56,189,248,.22);
+  }
+  .brand h1{font-size:17px;font-weight:650;letter-spacing:.2px}
+  .brand p{font-size:12px;color:var(--txt-3);margin-top:1px}
+  .spacer{flex:1}
+  .pill{
+    display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;
+    background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--txt-2);
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px rgba(52,211,153,.8)}
+  .dot.off{background:var(--off);box-shadow:none}
+  .dot.pulse{animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  /* ---------- 统计卡 ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .stat{
+    background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,0)) ,var(--card);
+    border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;position:relative;overflow:hidden;
+  }
+  .stat::after{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent)}
+  .stat .k{font-size:12px;color:var(--txt-3);display:flex;align-items:center;gap:6px}
+  .stat .v{font-size:23px;font-weight:600;margin-top:6px;letter-spacing:-.4px}
+  .stat .s{font-size:11.5px;color:var(--txt-3);margin-top:3px}
+  .stat.acc .v{color:var(--down)}
+  .stat.acc-on .v{color:var(--ok)}
+
+  /* ---------- 布局 ---------- */
+  .grid{display:grid;grid-template-columns:1fr 340px;gap:14px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .side{position:sticky;top:20px}
+  .card-hd{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .card-hd h2{font-size:13.5px;font-weight:600;letter-spacing:.2px}
+  .card-hd .count{font-size:11.5px;color:var(--txt-3)}
+  .card-hd .spacer{flex:1}
+
+  .search{
+    background:var(--bg-soft);border:1px solid var(--line);border-radius:9px;
+    color:var(--txt);padding:6px 10px 6px 30px;font-size:12.5px;width:180px;outline:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235f6c7e' stroke-width='2.2'><circle cx='11' cy='11' r='7'/><path d='M20 20l-3.5-3.5'/></svg>");
+    background-repeat:no-repeat;background-position:9px center;transition:border-color .15s;
+  }
+  .search:focus{border-color:rgba(56,189,248,.5)}
+
+  /* ---------- 设备列表 ---------- */
+  .thead,.row{
+    display:grid;grid-template-columns:minmax(180px,2.2fr) 84px 138px 132px 92px;
+    gap:10px;align-items:center;padding:11px 16px;
+  }
+  .thead{font-size:11.5px;color:var(--txt-3);border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+  .row{border-bottom:1px solid rgba(255,255,255,.04);cursor:pointer;transition:background .12s}
+  .row:last-child{border-bottom:none}
+  .row:hover{background:rgba(56,189,248,.045)}
+  .row.offline{opacity:.62}
+  .dev{display:flex;align-items:center;gap:10px;min-width:0}
+  .ico{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:0 0 auto;
+       background:var(--card-2);border:1px solid var(--line)}
+  .ico.wifi{color:var(--down);border-color:rgba(56,189,248,.22);background:rgba(56,189,248,.07)}
+  .ico.eth{color:var(--txt-2)}
+  .dev .nm{font-size:13.2px;font-weight:520;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dev .sub{font-size:11px;color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  .st{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--txt-2)}
+  .st.on{color:var(--ok)}
+  .ifc{font-size:11.5px;color:var(--txt-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ifc em{font-style:normal;color:var(--txt-3);font-size:11px}
+  .dur{font-size:12.5px;color:var(--txt);white-space:nowrap}
+  .dur.idle{color:var(--txt-3)}
+  .last{font-size:11.5px;color:var(--txt-3);text-align:right;white-space:nowrap}
+  .empty{padding:44px 16px;text-align:center;color:var(--txt-3);font-size:13px}
+
+  /* ---------- 事件流 ---------- */
+  .events{max-height:640px;overflow:auto}
+  .ev{display:flex;gap:10px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.035);font-size:12.5px}
+  .ev:last-child{border-bottom:none}
+  .ev .bar{width:2px;border-radius:2px;flex:0 0 auto;background:var(--line-strong)}
+  .ev.up .bar{background:var(--ok)}
+  .ev.down .bar{background:#64748b}
+  .ev .body{min-width:0;flex:1}
+  .ev .l1{display:flex;justify-content:space-between;gap:8px}
+  .ev .nm{font-weight:520;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ev .tm{color:var(--txt-3);font-size:11px;flex:0 0 auto}
+  .ev .l2{color:var(--txt-3);font-size:11px;margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
+  .tag{display:inline-block;padding:0 6px;border-radius:5px;font-size:10.5px;line-height:16px;background:rgba(52,211,153,.12);color:var(--ok)}
+  .tag.grey{background:rgba(148,163,184,.12);color:#94a3b8}
+
+  /* ---------- 抽屉 ---------- */
+  .mask{position:fixed;inset:0;background:rgba(4,7,11,.62);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+  .mask.open{opacity:1;pointer-events:auto}
+  .drawer{
+    position:fixed;top:0;right:0;height:100%;width:min(520px,100%);background:var(--bg-soft);
+    border-left:1px solid var(--line-strong);transform:translateX(102%);transition:transform .26s cubic-bezier(.3,.8,.3,1);
+    z-index:50;display:flex;flex-direction:column;box-shadow:-24px 0 60px rgba(0,0,0,.5);
+  }
+  .drawer.open{transform:translateX(0)}
+  .dw-hd{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:12px}
+  .dw-hd .nm{font-size:16px;font-weight:600}
+  .dw-hd .sub{font-size:12px;color:var(--txt-3);margin-top:3px}
+  .icon-btn{background:var(--card);border:1px solid var(--line);color:var(--txt-2);width:30px;height:30px;border-radius:8px;cursor:pointer;display:grid;place-items:center}
+  .icon-btn:hover{color:var(--txt);border-color:var(--line-strong)}
+  .dw-body{padding:16px 18px;overflow:auto;flex:1}
+  .hero{
+    background:linear-gradient(160deg,rgba(56,189,248,.10),rgba(56,189,248,0)),var(--card);
+    border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:14px;
+  }
+  .hero .big{font-size:21px;font-weight:600;letter-spacing:-.3px}
+  .hero .lbl{font-size:11.5px;color:var(--txt-3);margin-bottom:2px}
+  .hero .r{margin-left:auto;text-align:right;font-size:11.5px;color:var(--txt-3);line-height:1.7}
+  .kv{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:6px}
+  .kv .box{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+  .kv .k{font-size:11px;color:var(--txt-3)}
+  .kv .v{font-size:13.5px;margin-top:3px;font-weight:520;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sec-t{font-size:11.5px;color:var(--txt-3);margin:18px 0 8px;letter-spacing:.3px;text-transform:uppercase}
+  .sess{display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:9px;background:var(--card);border:1px solid var(--line);margin-bottom:7px;font-size:12.5px}
+  .sess.now{border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.05)}
+  .sess .t{color:var(--txt-3);font-size:11px;margin-top:2px}
+  .sess .r{color:var(--txt-3);font-size:11px;text-align:right;white-space:nowrap}
+  .btn{background:var(--card-2);border:1px solid var(--line);color:var(--txt-2);border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer}
+  .btn:hover{color:var(--txt);border-color:var(--line-strong)}
+  .btn.danger:hover{color:#f87171;border-color:rgba(248,113,113,.4)}
+  .dw-foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+
+  .banner{display:none;margin-bottom:14px;padding:9px 14px;border-radius:10px;font-size:12.5px;
+    background:rgba(251,191,36,.09);border:1px solid rgba(251,191,36,.28);color:#fcd34d}
+  .banner.show{display:block}
+
+  @media (max-width:1080px){
+    .grid{grid-template-columns:1fr}
+    .side{position:static}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .events{max-height:340px}
+  }
+  @media (max-width:720px){
+    .wrap{padding:16px 12px 40px}
+    .thead{display:none}
+    .row{grid-template-columns:1fr auto;row-gap:4px;padding:12px}
+    .row .c-iface,.row .c-dur,.row .c-last{display:none}
+    .stat .v{font-size:20px}
+    .search{width:130px}
+    .hero{flex-direction:column;align-items:flex-start;gap:6px}
+    .hero .r{margin-left:0;text-align:left}
+  }
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px}
+  ::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round">
+        <path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/>
+        <path d="M8.5 16.5a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1.1" fill="#38bdf8" stroke="none"/>
+      </svg>
+    </div>
+    <div class="brand">
+      <h1>netwatch</h1>
+      <p>设备连接与断开时间记录</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill"><span class="dot" id="liveDot"></span><span id="liveTxt">连接中…</span></div>
+    <div class="pill">每 5 秒刷新</div>
+  </header>
+
+  <div class="banner" id="mockBanner">当前为演示数据模式（NETWATCH_MOCK=1），接入路由器后自动切换为真实数据。</div>
+
+  <section class="stats">
+    <div class="stat acc-on">
+      <div class="k">在线设备</div>
+      <div class="v num" id="sOnline">–</div>
+      <div class="s" id="sDevices">共 0 台设备</div>
+    </div>
+    <div class="stat acc">
+      <div class="k">今日上线</div>
+      <div class="v num" id="sUp">–</div>
+      <div class="s" id="sUpAll">累计 0 次</div>
+    </div>
+    <div class="stat">
+      <div class="k">今日下线</div>
+      <div class="v num" id="sDown">–</div>
+      <div class="s" id="sLast">最近活动 –</div>
+    </div>
+    <div class="stat">
+      <div class="k">今日新增设备</div>
+      <div class="v num" id="sNew">–</div>
+      <div class="s">首次接入本网络</div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-hd">
+        <h2>设备</h2>
+        <span class="count" id="devCount"></span>
+        <div class="spacer"></div>
+        <input class="search" id="search" placeholder="搜索名称 / IP / MAC">
+      </div>
+      <div class="thead">
+        <div>设备</div><div>状态</div><div>接入方式</div><div>在线时长</div><div style="text-align:right">最后活动</div>
+      </div>
+      <div id="devList"><div class="empty">加载中…</div></div>
+    </section>
+
+    <section class="card side">
+      <div class="card-hd">
+        <h2>上下线事件</h2>
+        <div class="spacer"></div>
+        <span class="count">最近 60 条</span>
+      </div>
+      <div class="events" id="evList"><div class="empty">加载中…</div></div>
+    </section>
+  </div>
+</div>
+
+<div class="mask" id="mask"></div>
+<aside class="drawer" id="drawer">
+  <div class="dw-hd">
+    <div style="flex:1;min-width:0">
+      <div class="nm" id="dwName">设备</div>
+      <div class="sub mono" id="dwMac">–</div>
+    </div>
+    <button class="icon-btn" id="dwClose" title="关闭">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="dw-body">
+    <div class="hero">
+      <div>
+        <div class="lbl" id="dwHeroLbl">本次在线</div>
+        <div class="big num" id="dwHero">–</div>
+      </div>
+      <div class="r" id="dwHeroR">–</div>
+    </div>
+
+    <div class="kv">
+      <div class="box"><div class="k">IP 地址</div><div class="v mono" id="dwIp">–</div></div>
+      <div class="box"><div class="k">接入方式</div><div class="v" id="dwIface">–</div></div>
+      <div class="box"><div class="k">首次发现</div><div class="v" id="dwFirst">–</div></div>
+      <div class="box"><div class="k">连接次数</div><div class="v num" id="dwCount">–</div></div>
+    </div>
+
+    <div class="sec-t">连接记录</div>
+    <div id="dwSessions"><div class="empty" style="padding:20px">暂无记录</div></div>
+  </div>
+  <div class="dw-foot">
+    <button class="btn" id="btnAlias">重命名</button>
+    <button class="btn danger" id="btnForget">删除记录</button>
+  </div>
+</aside>
+
+<script>
+(function(){
+  "use strict";
+  var state = {devices:[], current:null};
+
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function ago(ts){
+    if(!ts) return "–";
+    var d = Math.max(0, Math.floor(Date.now()/1000) - ts);
+    if(d < 45) return "刚刚";
+    if(d < 3600) return Math.floor(d/60) + " 分钟前";
+    if(d < 86400) return Math.floor(d/3600) + " 小时前";
+    return Math.floor(d/86400) + " 天前";
+  }
+  function nowSec(){ return Math.floor(Date.now()/1000); }
+  function dur(sec){
+    sec = Math.max(0, Math.floor(+sec || 0));
+    if(sec < 60) return sec + " 秒";
+    if(sec < 3600) return Math.floor(sec/60) + " 分钟";
+    var h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60);
+    if(h < 24) return m ? h + " 小时 " + m + " 分" : h + " 小时";
+    return Math.floor(h/24) + " 天 " + (h%24) + " 小时";
+  }
+  function hhmm(ts){
+    var d = new Date(ts*1000);
+    return ("0"+d.getHours()).slice(-2) + ":" + ("0"+d.getMinutes()).slice(-2);
+  }
+  function when(ts){
+    var d = new Date(ts*1000), t = new Date(), y = new Date(t.getTime() - 86400000);
+    var sameDay = function(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); };
+    if(sameDay(d, t)) return "今天";
+    if(sameDay(d, y)) return "昨天";
+    return (d.getMonth()+1) + "月" + d.getDate() + "日";
+  }
+  function span(a, b){
+    if(!a) return "–";
+    var head = when(a) + " " + hhmm(a);
+    if(!b) return head + " → 现在";
+    var sameDay = new Date(a*1000).toDateString() === new Date(b*1000).toDateString();
+    return head + " → " + (sameDay ? "" : when(b) + " ") + hhmm(b);
+  }
+  function getJSON(url){
+    return fetch(url, {cache:"no-store"}).then(function(r){
+      if(!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+  function postJSON(url, data){
+    return fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)})
+      .then(function(r){ return r.json(); });
+  }
+
+  var ICON_WIFI = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor" stroke="none"/></svg>';
+  var ICON_ETH = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M7 11v2M11 11v2M15 11v2"/></svg>';
+
+  /* ---------------- 渲染 ---------------- */
+  function renderSummary(s){
+    $("sOnline").textContent = s.online;
+    $("sDevices").textContent = "共 " + s.devices + " 台设备";
+    $("sUp").textContent = s.today_connects;
+    $("sUpAll").textContent = "累计 " + s.total_sessions + " 次";
+    $("sDown").textContent = s.today_disconnects;
+    $("sLast").textContent = s.last_event ? "最近活动 " + ago(s.last_event) : "最近活动 –";
+    $("sNew").textContent = s.today_new_devices;
+    $("mockBanner").classList.toggle("show", !!s.mock);
+  }
+
+  function sessText(d){
+    if(!d.sess_start) return "—";
+    var end = d.online ? nowSec() : (d.sess_end || d.sess_start);
+    return dur(end - d.sess_start);
+  }
+
+  function renderDevices(list){
+    state.devices = list;
+    var kw = ($("search").value || "").trim().toLowerCase();
+    var filtered = !kw ? list : list.filter(function(d){
+      return [d.name, d.hostname, d.ip, d.mac, d.alias].some(function(v){
+        return v && String(v).toLowerCase().indexOf(kw) >= 0;
+      });
+    });
+    $("devCount").textContent = "(" + filtered.length + ")";
+    var host = $("devList");
+    if(!filtered.length){
+      host.innerHTML = '<div class="empty">' + (kw ? "没有匹配的设备" : "尚未发现设备，等待新设备接入…") + '</div>';
+      return;
+    }
+    host.innerHTML = filtered.map(function(d){
+      var ifc = (d.wireless ? "无线" : "有线") + (d.iface ? " · " + esc(d.iface) : "");
+      var sig = (d.wireless && d.signal != null) ? ' <em>' + d.signal + ' dBm</em>' : "";
+      return '<div class="row' + (d.online ? "" : " offline") + '" data-mac="' + d.mac + '">'
+        + '<div class="dev"><div class="ico ' + (d.wireless ? "wifi" : "eth") + '">'
+        + (d.wireless ? ICON_WIFI : ICON_ETH) + '</div>'
+        + '<div style="min-width:0"><div class="nm">' + esc(d.name) + '</div>'
+        + '<div class="sub mono">' + esc(d.ip || "无 IP") + ' · ' + esc(d.mac) + '</div></div></div>'
+        + '<div class="c-status"><span class="st ' + (d.online ? "on" : "") + '">'
+        + '<span class="dot' + (d.online ? " pulse" : " off") + '"></span>'
+        + (d.online ? "在线" : "离线") + '</span></div>'
+        + '<div class="c-iface ifc">' + ifc + sig + '</div>'
+        + '<div class="c-dur dur' + (d.online ? "" : " idle") + '">' + sessText(d) + '</div>'
+        + '<div class="c-last last">' + (d.online ? "现在" : ago(d.last_seen)) + '</div>'
+        + '</div>';
+    }).join("");
+
+    Array.prototype.forEach.call(host.querySelectorAll(".row"), function(el){
+      el.addEventListener("click", function(){ openDevice(el.getAttribute("data-mac")); });
+    });
+  }
+
+  function renderEvents(list){
+    var host = $("evList");
+    if(!list.length){ host.innerHTML = '<div class="empty">暂无上下线记录</div>'; return; }
+    host.innerHTML = list.map(function(e){
+      var up = e.type === "connect";
+      return '<div class="ev ' + (up ? "up" : "down") + '">'
+        + '<div class="bar"></div><div class="body">'
+        + '<div class="l1"><span class="nm">' + esc(e.name) + '</span>'
+        + '<span class="tm num">' + hhmm(e.ts) + '</span></div>'
+        + '<div class="l2"><span class="tag' + (up ? "" : " grey") + '">' + (up ? "连接" : "断开") + '</span>'
+        + '<span class="mono">' + esc(e.ip || "—") + '</span>'
+        + (up ? "" : '<span>在线 ' + dur(e.duration) + '</span>')
+        + '<span>' + esc(e.iface || "") + '</span></div>'
+        + '</div></div>';
+    }).join("");
+  }
+
+  /* ---------------- 设备详情 ---------------- */
+  function openDevice(mac){
+    var d = state.devices.filter(function(x){ return x.mac === mac; })[0];
+    if(!d) return;
+    state.current = d;
+    state.sessions = null;
+    fillDrawer(d);
+
+    $("mask").classList.add("open");
+    $("drawer").classList.add("open");
+    if(location.hash !== "#dev=" + mac) history.replaceState(null, "", "#dev=" + mac);
+
+    getJSON("/api/sessions?mac=" + encodeURIComponent(mac)).then(function(r){
+      state.sessions = r.sessions;
+      renderSessions();
+    });
+  }
+
+  function renderSessions(){
+    var list = state.sessions || [];
+    var host = $("dwSessions");
+    if(!list.length){ host.innerHTML = '<div class="empty" style="padding:20px">暂无记录</div>'; return; }
+    var now = nowSec();
+    host.innerHTML = list.slice(0, 30).map(function(s){
+      var d = s.online ? now - s.connect_ts : (s.disconnect_ts - s.connect_ts);
+      return '<div class="sess' + (s.online ? " now" : "") + '">'
+        + '<div><div>' + (s.online ? '<span class="tag">在线中</span> ' : "") + dur(d) + '</div>'
+        + '<div class="t num">' + span(s.connect_ts, s.disconnect_ts) + '</div></div>'
+        + '<div class="r">' + (s.wireless ? "无线" : "有线") + '<br>' + esc(s.iface || "") + '</div>'
+        + '</div>';
+    }).join("");
+  }
+
+  function fillDrawer(d){
+    $("dwName").textContent = d.name;
+    $("dwMac").textContent = d.mac;
+    $("dwIp").textContent = d.ip || "–";
+    $("dwIface").textContent = (d.wireless ? "无线 · " : "有线 · ") + (d.iface || "–")
+      + (d.signal != null ? " (" + d.signal + " dBm)" : "");
+    $("dwFirst").textContent = d.first_seen ? when(d.first_seen) + " " + hhmm(d.first_seen) : "–";
+    $("dwCount").textContent = d.sessions + " 次";
+
+    $("dwHeroLbl").textContent = d.online ? "本次在线" : "上次在线";
+    $("dwHero").textContent = sessText(d);
+    $("dwHeroR").textContent = d.sess_start
+      ? span(d.sess_start, d.online ? null : d.sess_end)
+      : "暂无连接记录";
+  }
+
+  function closeDrawer(){
+    $("mask").classList.remove("open");
+    $("drawer").classList.remove("open");
+    state.current = null;
+    state.sessions = null;
+    if(location.hash.indexOf("dev=") >= 0) history.replaceState(null, "", location.pathname);
+  }
+
+  /* ---------------- 主循环 ---------------- */
+  var failures = 0;
+  function refresh(){
+    Promise.all([getJSON("/api/summary"), getJSON("/api/devices"), getJSON("/api/events?limit=60")])
+      .then(function(res){
+        failures = 0;
+        $("liveDot").className = "dot pulse";
+        $("liveTxt").textContent = "已连接 · " + hhmm(nowSec());
+        renderSummary(res[0]);
+        renderDevices(res[1].devices);
+        renderEvents(res[2].events);
+        if(state.current){
+          var d = res[1].devices.filter(function(x){ return x.mac === state.current.mac; })[0];
+          if(d){ state.current = d; fillDrawer(d); renderSessions(); }
+        } else if(!state.booted){
+          // 支持 #dev=<mac> 深链接，可直接分享某台设备的详情
+          state.booted = true;
+          var m = (location.hash.match(/dev=([0-9a-f:]{17})/) || [])[1];
+          if(m) openDevice(m);
+        }
+      })
+      .catch(function(){
+        failures++;
+        $("liveDot").className = "dot off";
+        $("liveTxt").textContent = failures > 2 ? "连接中断，重试中…" : "读取失败";
+      });
+  }
+
+  /* ---------------- 交互 ---------------- */
+  $("search").addEventListener("input", function(){ renderDevices(state.devices); });
+  $("mask").addEventListener("click", closeDrawer);
+  $("dwClose").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeDrawer(); });
+
+  $("btnAlias").addEventListener("click", function(){
+    if(!state.current) return;
+    var name = prompt("给这台设备起个名字（留空恢复默认）：", state.current.alias || state.current.hostname || "");
+    if(name === null) return;
+    postJSON("/api/alias", {mac: state.current.mac, alias: name}).then(refresh);
+  });
+
+  $("btnForget").addEventListener("click", function(){
+    if(!state.current) return;
+    if(!confirm("删除该设备的所有连接记录？此操作不可撤销。")) return;
+    postJSON("/api/forget", {mac: state.current.mac}).then(function(){
+      closeDrawer(); refresh();
+    });
+  });
+
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
+</body>
+</html>
