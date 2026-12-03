@@ -1,13 +1,13 @@
-netwatch — License
-==================
+netwatch — Licensing
+====================
 
 Copyright (c) 2026 caddaric <https://github.com/caddaric9527>
 
 This project is released under a **dual license**. You may choose, at your
 option, either of the following licenses:
 
-  1. **MIT License** — see the file `LICENSE-MIT`
-  2. **GNU General Public License, version 2 only** — see the file
+  1. **MIT License** — full text in `LICENSE-MIT`
+  2. **GNU General Public License, version 2 only** — full text in
      `LICENSE-GPL-2.0`
 
 SPDX-License-Identifier: `MIT OR GPL-2.0-only`

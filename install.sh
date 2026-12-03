@@ -53,7 +53,7 @@ cp -f "$SRC/netwatch.py" "$DEST/netwatch.py"
 cp -r "$SRC/web" "$DEST/web"
 chmod 755 "$DEST/netwatch.py"
 # 许可证随程序一并安装（GPL-2.0 要求分发时附带许可全文）
-for f in LICENSE LICENSE-MIT LICENSE-GPL-2.0; do
+for f in LICENSING.md LICENSE-MIT LICENSE-GPL-2.0; do
 	[ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$DEST/$f"
 done
 
