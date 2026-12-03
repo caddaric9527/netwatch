@@ -67,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh |
 指定版本（默认拉取最新 Release，一般用不到）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.4 sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.5 sh
 ```
 
 > 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
@@ -95,7 +95,7 @@ sh install.sh
 Release 附件固定命名为 `netwatch.tar.gz`，所以上面这条链接永远指向最新版，不需要知道版本号。想装指定版本就换掉 `latest` 那一段：
 
 ```sh
-wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.4/netwatch.tar.gz
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.5/netwatch.tar.gz
 ```
 
 安装完成后浏览器打开 `http://<路由器IP>:8765`。
@@ -183,11 +183,32 @@ apk  update && apk  add     python3-light python3-sqlite3 python3-email python3-
 
 这是 `rc.common` 在服务**尚未运行时执行 stop** 触发的 procd 报错（ubus 返回 `NOT_FOUND`），属于良性提示，服务本身通常已经起来了——OpenClash 等插件在 25.12 上也有同样现象。
 
-1.1.4 起的安装脚本不再依赖 init 脚本的退出码：没在跑就 `start`、在跑才 `restart`，并以**进程是否真的存在**为判断依据。手动确认：
+1.1.4 起的安装脚本不再依赖 init 脚本的退出码：先收掉旧进程，再 `start`，并以**进程是否真的存在**为判断依据。手动确认：
 
 ```sh
 /etc/init.d/netwatch status
 wget -qO- http://127.0.0.1:8765/api/health
+```
+
+### procd 报 `in a crash loop`，日志里只有 `File "/usr/lib/netwatch/netwatch.py", line 675`
+
+崩在 `httpd = ThreadingHTTPServer((HOST, PORT), Handler)` 这一行 = 端口绑不上，几乎都是**端口被别的进程占用**。1.1.4 及更早的版本有两个坑，1.1.5 已修：
+
+- `logread -e netwatch` 只保留消息里出现 `netwatch` 的行，而真正的异常行（`OSError: [Errno 98] Address already in use`）不含 `netwatch`，被过滤掉了，只剩一堆没头没尾的堆栈。1.1.5 起每行日志都带 `[netwatch]` 前缀。
+- 崩溃或换版本留下的孤儿进程 procd 不认领，`restart` 杀不掉它，新实例一直抢不到端口。1.1.5 的安装脚本会先清理残留进程；端口仍被别的程序占着就自动改用下一个空闲端口，并写回 UCI。
+
+手动排查占用者（路由器上没有 lsof）：
+
+```sh
+netstat -lntp 2>/dev/null | grep 8765
+ps w | grep [n]etwatch
+grep -n ":223D " /proc/net/tcp          # 8765 = 0x223D，状态 0A = LISTEN
+```
+
+确认后二选一：`kill` 掉占用进程，或者换端口：
+
+```sh
+uci set netwatch.main.port=8766 && uci commit netwatch && /etc/init.d/netwatch restart
 ```
 
 ### 服务起不来

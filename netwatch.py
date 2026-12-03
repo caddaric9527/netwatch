@@ -26,6 +26,7 @@ netwatch - iStoreOS / OpenWrt 设备连接与断开时间记录
 """
 
 import base64
+import errno
 import glob
 import json
 import os
@@ -36,10 +37,11 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "1.1.4"
+VERSION = "1.1.5"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
@@ -100,9 +102,26 @@ CREATE TABLE IF NOT EXISTS meta (
 
 # ---------------------------------------------------------------- 工具函数
 
+_LOG_LOCK = threading.Lock()
+
+
 def log(msg):
-    sys.stdout.write("[%s] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
-    sys.stdout.flush()
+    """每行都带 [netwatch] 前缀。
+
+    procd 把 stdout 记成 python3[pid]，`logread -e netwatch` 只保留消息里
+    出现 netwatch 的行 —— 不带前缀时 traceback 的 "File ... netwatch.py"
+    会打出来，但真正的异常类型和原因那一行会被过滤掉，排查时只能看到
+    一堆没有原因的堆栈。
+    """
+    ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    lines = str(msg).splitlines() or [""]
+    try:
+        with _LOG_LOCK:
+            sys.stdout.write(
+                "".join("[netwatch] %s %s\n" % (ts, ln) for ln in lines))
+            sys.stdout.flush()
+    except (OSError, ValueError):
+        pass
 
 
 def get_db():
@@ -668,11 +687,91 @@ class Handler(BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- 入口
 
+def listening_inodes(port):
+    """从 /proc/net/tcp{,6} 里找出监听该端口的 socket inode（0A = LISTEN）"""
+    inodes = set()
+    for path in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(path, "r") as f:
+                next(f, None)
+                for line in f:
+                    parts = line.split()
+                    if len(parts) < 10 or parts[3] != "0A":
+                        continue
+                    try:
+                        if int(parts[1].rsplit(":", 1)[1], 16) != port:
+                            continue
+                    except (IndexError, ValueError):
+                        continue
+                    inodes.add(parts[9])
+        except (OSError, StopIteration):
+            continue
+    return inodes
+
+
+def port_holders(port):
+    """谁占着这个端口。路由器上没有 lsof / ss，直接扫 /proc 的 fd 链接。"""
+    inodes = listening_inodes(port)
+    if not inodes:
+        return []
+    want = set("socket:[%s]" % i for i in inodes)
+    out = []
+    try:
+        pids = [d for d in os.listdir("/proc") if d.isdigit()]
+    except OSError:
+        return out
+    for pid in pids:
+        fddir = "/proc/%s/fd" % pid
+        try:
+            fds = os.listdir(fddir)
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                if os.readlink(os.path.join(fddir, fd)) not in want:
+                    continue
+            except OSError:
+                continue
+            try:
+                with open("/proc/%s/cmdline" % pid, "rb") as f:
+                    cmd = f.read().replace(b"\x00", b" ").decode(
+                        "utf-8", "replace").strip()
+            except OSError:
+                cmd = ""
+            out.append((pid, cmd or "?"))
+            break
+    return out
+
+
+def bind_server(attempts=3, delay=2):
+    """监听失败要说清原因，别只留一行 traceback。"""
+    for i in range(attempts):
+        try:
+            return ThreadingHTTPServer((HOST, PORT), Handler)
+        except OSError as e:
+            busy = e.errno in (errno.EADDRINUSE, 48, 98)
+            if i == attempts - 1:
+                log("启动失败：无法监听 %s:%d —— %s" % (HOST, PORT, e))
+                if busy:
+                    holders = port_holders(PORT)
+                    for pid, cmd in holders:
+                        log("    端口 %d 被占用：pid %s  %s" % (PORT, pid, cmd))
+                    if not holders:
+                        log("    端口 %d 已被占用（查不占用者，可能属于其它 netns）" % PORT)
+                    log("    处理：kill 掉占用进程，或"
+                        " uci set netwatch.main.port=<其它端口>"
+                        " && uci commit netwatch && /etc/init.d/netwatch restart")
+                raise
+            log("端口 %d 暂不可用（%s），%d 秒后重试（%d/%d）"
+                % (PORT, e, delay, i + 1, attempts - 1))
+            time.sleep(delay)
+
+
 def main():
     init_db()
     collector = Collector()
     collector.start()
-    httpd = ThreadingHTTPServer((HOST, PORT), Handler)
+    httpd = bind_server()
     httpd.daemon_threads = True
 
     def shutdown(signum, frame):
@@ -693,4 +792,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except SystemExit:
+        raise
+    except BaseException:
+        log(traceback.format_exc().rstrip())
+        log("netwatch 异常退出")
+        sys.exit(1)

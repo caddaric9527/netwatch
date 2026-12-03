@@ -222,13 +222,79 @@ is_running() {
 	fi
 }
 
-# 服务没在跑时用 start，避免 rc.common 在未运行时 stop 触发
-# "Command failed: Not found"（procd 返回 ubus NOT_FOUND，良性但会让 set -e 中断）
+# 端口是否处于 LISTEN：不依赖 netstat / ss / lsof，直接读 /proc/net/tcp{,6}
+port_busy() {
+	_hex="$(printf '%04X' "$1" 2>/dev/null)" || return 1
+	for _f in /proc/net/tcp /proc/net/tcp6; do
+		[ -r "$_f" ] || continue
+		if awk -v p=":$_hex" 'NR>1 && $2 ~ p"$" && $4=="0A" {found=1; exit} END{exit !found}' "$_f"; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# 谁占着这个端口
+port_owner() {
+	_hex="$(printf '%04X' "$1" 2>/dev/null)" || return 0
+	_inode=""
+	for _f in /proc/net/tcp /proc/net/tcp6; do
+		[ -r "$_f" ] || continue
+		_inode="$(awk -v p=":$_hex" 'NR>1 && $2 ~ p"$" && $4=="0A" {print $10; exit}' "$_f")"
+		if [ -n "$_inode" ]; then break; fi
+	done
+	if [ -z "$_inode" ]; then return 0; fi
+	for _fd in /proc/[0-9]*/fd/*; do
+		if [ "$(readlink "$_fd" 2>/dev/null)" != "socket:[$_inode]" ]; then continue; fi
+		_p="${_fd#/proc/}"
+		_p="${_p%%/*}"
+		echo "pid ${_p}: $(tr '\0' ' ' < "/proc/${_p}/cmdline" 2>/dev/null)"
+		return 0
+	done
+	return 0
+}
+
+# 1) 收掉旧进程。procd 认领的用 stop；崩溃或换版本留下的孤儿进程 procd 不管，
+#    它会一直占着端口，导致新实例 bind 失败并进入 crash loop
 if is_running; then
-	"$INIT" restart >/tmp/netwatch-start.log 2>&1 || true
-else
-	"$INIT" start >/tmp/netwatch-start.log 2>&1 || true
+	"$INIT" stop >/tmp/netwatch-start.log 2>&1 || true
+	i=0
+	while [ $i -lt 5 ]; do
+		sleep 1
+		if ! is_running; then break; fi
+		i=$((i + 1))
+	done
 fi
+if is_running; then
+	echo "    清理未退出的旧进程"
+	for _pid in $(pgrep -f "$DEST/netwatch.py" 2>/dev/null || true); do
+		kill -9 "$_pid" 2>/dev/null || true
+	done
+	sleep 1
+fi
+
+# 2) 端口被别的程序占着就换一个，否则 procd 只会无限重启然后报 crash loop
+if port_busy "$PORT"; then
+	echo "!! 端口 $PORT 已被占用："
+	port_owner "$PORT" | sed 's/^/    /'
+	np=$((PORT + 1))
+	while [ $np -lt $((PORT + 30)) ]; do
+		if ! port_busy "$np"; then break; fi
+		np=$((np + 1))
+	done
+	if [ $np -lt $((PORT + 30)) ]; then
+		echo "    改用空闲端口 $np（想固定回 $PORT 请先腾出该端口）"
+		PORT=$np
+		if uci set netwatch.main.port="$PORT"; then
+			uci commit netwatch
+		fi
+	else
+		echo "!! $PORT-$((PORT + 29)) 全部被占用，请手动指定：sh install.sh --port <端口>"
+		exit 1
+	fi
+fi
+
+"$INIT" start >/tmp/netwatch-start.log 2>&1 || true
 if [ -s /tmp/netwatch-start.log ]; then
 	sed 's/^/    /' /tmp/netwatch-start.log
 fi
@@ -245,7 +311,9 @@ if is_running; then
 	echo "    OK: 进程已启动"
 else
 	echo "!! 服务未能启动，最近日志："
-	logread -e netwatch 2>/dev/null | tail -n 12 | sed 's/^/    /'
+	logread -e netwatch 2>/dev/null | tail -n 15 | sed 's/^/    /'
+	# 老版本没有 [netwatch] 前缀，异常原因那行会被上面的过滤漏掉
+	logread 2>/dev/null | grep -E "python3\[|netwatch\.py|Error|error:" | tail -n 15 | sed 's/^/    /'
 	echo "    完整日志：logread -e netwatch"
 fi
 
@@ -281,7 +349,8 @@ if command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || command
 fi
 case "$HEALTH" in
 	0) echo "    OK: HTTP 已响应 http://127.0.0.1:${PORT}/api/health" ;;
-	1) echo "!! 进程在跑但 HTTP 无响应，请检查日志：logread -e netwatch" ;;
+	1) echo "!! 进程在跑但 HTTP 无响应，请检查日志：logread -e netwatch"
+	   echo "   服务是否真的在监听：netstat -lntp 2>/dev/null | grep ${PORT}" ;;
 	2) echo "    (跳过健康检查：系统无 curl / wget / uclient-fetch)" ;;
 esac
 

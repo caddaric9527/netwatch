@@ -11,7 +11,7 @@
 #   curl -fsSL ... | sh -s -- --port 9000
 #
 # 默认拉取最新 Release，脚本里不需要维护版本号。要固定版本：
-#   curl -fsSL ... | NETWATCH_VERSION=1.1.4 sh
+#   curl -fsSL ... | NETWATCH_VERSION=1.1.5 sh
 #
 # 流程：检查 root → 下载 Release 包 → 校验 SHA256 → 解压到临时目录 → 调用 install.sh
 set -e
