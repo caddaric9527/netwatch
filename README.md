@@ -42,16 +42,46 @@ iStoreOS / OpenWrt 上的**设备连接与断开时间记录**工具。
 
 ## 安装
 
-把整个 `netwatch` 目录上传到路由器（如 `/tmp/netwatch`），然后：
+### 一键安装（路由器能上外网）
+
+```sh
+wget -qO- https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | sh
+```
+
+没有 `wget` 用 `curl`：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | sh
+```
+
+`get.sh` 会依次做：检查 root → 下载对应 Release 包 → 校验 SHA256 → 解压到 `/tmp` → 调用 `install.sh` → 清理临时文件。任何一步失败都会立刻中止，不会留下半装状态。
+
+装到非默认端口，参数透传给 `install.sh`：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | sh -s -- --port 9000
+```
+
+指定版本（默认用脚本内置版本）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.0 sh
+```
+
+> 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
+> `wget -qO- https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | less`，
+> 或者用下面的离线方式，配合 Release 页里的 SHA256 自行校验。
+
+### 离线安装
+
+把 `netwatch` 目录整个上传到路由器（如 `/tmp/netwatch`），然后：
 
 ```sh
 cd /tmp/netwatch
 sh install.sh
 ```
 
-安装完成后浏览器打开 `http://<路由器IP>:8765`。
-
-路由器能上网的话，也可以直接拉 Release 包安装：
+也可以下载 Release 包再传上去：
 
 ```sh
 cd /tmp
@@ -59,6 +89,8 @@ wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/latest
 tar -xzf netwatch.tar.gz && cd netwatch-1.1.0
 sh install.sh
 ```
+
+安装完成后浏览器打开 `http://<路由器IP>:8765`。
 
 常用变体：
 
@@ -129,6 +161,7 @@ netwatch/
 ├── docs/                # 界面截图
 ├── install.sh
 ├── uninstall.sh
+├── get.sh               # 在线一键安装引导脚本
 ├── LICENSING.md         # 双许可说明（MIT 或 GPL-2.0，二选一）
 ├── LICENSE-MIT          # MIT 全文
 └── LICENSE-GPL-2.0      # GPL-2.0 全文
