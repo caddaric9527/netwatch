@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh |
 指定版本（默认用脚本内置版本）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.1 sh
 ```
 
 > 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
@@ -85,8 +85,8 @@ sh install.sh
 
 ```sh
 cd /tmp
-wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/latest/download/netwatch-1.1.0.tar.gz
-tar -xzf netwatch.tar.gz && cd netwatch-1.1.0
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/latest/download/netwatch-1.1.1.tar.gz
+tar -xzf netwatch.tar.gz && cd netwatch-1.1.1
 sh install.sh
 ```
 

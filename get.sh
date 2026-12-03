@@ -11,12 +11,12 @@
 #   curl -fsSL ... | sh -s -- --port 9000
 #
 # 环境变量：
-#   NETWATCH_VERSION=1.1.0   指定版本，默认使用本脚本内置版本
+#   NETWATCH_VERSION=1.1.1   指定版本，默认使用本脚本内置版本
 #
 # 流程：检查 root → 下载 Release 包 → 校验 SHA256 → 解压到临时目录 → 调用 install.sh
 set -e
 
-VERSION="${NETWATCH_VERSION:-1.1.0}"
+VERSION="${NETWATCH_VERSION:-1.1.1}"
 PKG="netwatch-${VERSION}.tar.gz"
 BASE="https://github.com/caddaric9527/netwatch/releases/download/v${VERSION}"
 WORK="${TMPDIR:-/tmp}/netwatch-install.$$"
