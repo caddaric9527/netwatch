@@ -32,6 +32,8 @@ import json
 import os
 import re
 import signal
+import socket
+import socketserver
 import sqlite3
 import subprocess
 import sys
@@ -41,7 +43,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "1.1.5"
+VERSION = "1.1.6"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
@@ -687,6 +689,34 @@ class Handler(BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- 入口
 
+class NetwatchHTTPServer(ThreadingHTTPServer):
+    """绕开 http.server 的 socket.getfqdn()。
+
+    HTTPServer.server_bind() 末尾会执行 server_name = socket.getfqdn(host)，
+    而 socket.getfqdn("0.0.0.0") 会把 gethostname() 丢给
+    socket.gethostbyaddr()。CPython 用 "idna" codec 解析这个参数，
+    OpenWrt 的 python3-light 把 encodings.idna 拆出去了，于是：
+
+        LookupError: unknown encoding: idna
+
+    这既不是 OSError（getfqdn 内部的 except error 抓不到），也和端口无关，
+    表现就是 bind 阶段崩溃。server_name 只用于生成 URL / CGI 变量，
+    这里用监听地址或主机名代替即可，不触发任何编码器。
+    """
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        if host and host not in ("0.0.0.0", "::"):
+            self.server_name = host
+        else:
+            try:
+                self.server_name = socket.gethostname()
+            except Exception:
+                self.server_name = "localhost"
+        self.server_port = port
+
+
 def listening_inodes(port):
     """从 /proc/net/tcp{,6} 里找出监听该端口的 socket inode（0A = LISTEN）"""
     inodes = set()
@@ -747,23 +777,24 @@ def bind_server(attempts=3, delay=2):
     """监听失败要说清原因，别只留一行 traceback。"""
     for i in range(attempts):
         try:
-            return ThreadingHTTPServer((HOST, PORT), Handler)
-        except OSError as e:
-            busy = e.errno in (errno.EADDRINUSE, 48, 98)
+            return NetwatchHTTPServer((HOST, PORT), Handler)
+        except Exception as e:
+            busy = isinstance(e, OSError) and e.errno in (errno.EADDRINUSE, 48, 98)
             if i == attempts - 1:
-                log("启动失败：无法监听 %s:%d —— %s" % (HOST, PORT, e))
+                log("启动失败：无法监听 %s:%d —— %s: %s"
+                    % (HOST, PORT, type(e).__name__, e))
                 if busy:
                     holders = port_holders(PORT)
                     for pid, cmd in holders:
                         log("    端口 %d 被占用：pid %s  %s" % (PORT, pid, cmd))
                     if not holders:
-                        log("    端口 %d 已被占用（查不占用者，可能属于其它 netns）" % PORT)
+                        log("    端口 %d 已被占用（查不到占用者，可能属于其它 netns）" % PORT)
                     log("    处理：kill 掉占用进程，或"
                         " uci set netwatch.main.port=<其它端口>"
                         " && uci commit netwatch && /etc/init.d/netwatch restart")
                 raise
-            log("端口 %d 暂不可用（%s），%d 秒后重试（%d/%d）"
-                % (PORT, e, delay, i + 1, attempts - 1))
+            log("端口 %d 暂不可用（%s: %s），%d 秒后重试（%d/%d）"
+                % (PORT, type(e).__name__, e, delay, i + 1, attempts - 1))
             time.sleep(delay)
 
 
