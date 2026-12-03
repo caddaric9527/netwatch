@@ -67,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh |
 指定版本（默认拉取最新 Release，一般用不到）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.3 sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.4 sh
 ```
 
 > 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
@@ -95,7 +95,7 @@ sh install.sh
 Release 附件固定命名为 `netwatch.tar.gz`，所以上面这条链接永远指向最新版，不需要知道版本号。想装指定版本就换掉 `latest` 那一段：
 
 ```sh
-wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.3/netwatch.tar.gz
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.4/netwatch.tar.gz
 ```
 
 安装完成后浏览器打开 `http://<路由器IP>:8765`。
@@ -178,6 +178,17 @@ apk  update && apk  add     python3-light python3-sqlite3 python3-email python3-
 `install.sh` 失败时会打印一段「环境诊断」（固件版本、包管理器、python3 路径、PATH）和包管理器最近 12 行输出，可直接贴出来定位。完整日志在 `/tmp/netwatch-install.log`。
 
 系统里既没有 opkg 也没有 apk 的精简固件，可走 LuCI「系统 → 软件包」或 iStore 商店搜索 `python3` 安装，装完再跑一次 `sh install.sh`。
+
+### 启动时报 `Command failed: Not found`
+
+这是 `rc.common` 在服务**尚未运行时执行 stop** 触发的 procd 报错（ubus 返回 `NOT_FOUND`），属于良性提示，服务本身通常已经起来了——OpenClash 等插件在 25.12 上也有同样现象。
+
+1.1.4 起的安装脚本不再依赖 init 脚本的退出码：没在跑就 `start`、在跑才 `restart`，并以**进程是否真的存在**为判断依据。手动确认：
+
+```sh
+/etc/init.d/netwatch status
+wget -qO- http://127.0.0.1:8765/api/health
+```
 
 ### 服务起不来
 

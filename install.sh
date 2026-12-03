@@ -80,7 +80,10 @@ pkg_install() {
 
 # 真正能不能跑，而不是"文件存不存在"
 py_ready() {
-	[ -n "$1" ] && "$1" -c "import $PY_MODULES" 2>/dev/null
+	if [ -z "$1" ]; then
+		return 1
+	fi
+	"$1" -c "import $PY_MODULES" 2>/dev/null
 }
 
 env_diag() {
@@ -155,7 +158,9 @@ if ! py_ready "$PY"; then
 		pkg_install "$MGR" python3-sqlite3 python3-email python3-urllib
 	fi
 	if ! py_ready "$PY"; then
-		[ -n "$MGR" ] && pkg_install "$MGR" python3
+		if [ -n "$MGR" ]; then
+			pkg_install "$MGR" python3
+		fi
 		PY=$(find_python || true)
 	fi
 	if ! py_ready "$PY"; then
@@ -203,10 +208,46 @@ uci commit netwatch
 
 mkdir -p /etc/netwatch
 
+echo "==> 注册开机自启"
+if ! "$INIT" enable >/dev/null 2>&1; then
+	echo "    ! enable 失败，可手动执行：$INIT enable"
+fi
+
 echo "==> 启动服务"
-"$INIT" enable
-"$INIT" restart
-sleep 2
+is_running() {
+	if command -v pgrep >/dev/null 2>&1; then
+		pgrep -f "$DEST/netwatch.py" >/dev/null 2>&1
+	else
+		ps 2>/dev/null | grep -v grep | grep -q "netwatch.py"
+	fi
+}
+
+# 服务没在跑时用 start，避免 rc.common 在未运行时 stop 触发
+# "Command failed: Not found"（procd 返回 ubus NOT_FOUND，良性但会让 set -e 中断）
+if is_running; then
+	"$INIT" restart >/tmp/netwatch-start.log 2>&1 || true
+else
+	"$INIT" start >/tmp/netwatch-start.log 2>&1 || true
+fi
+if [ -s /tmp/netwatch-start.log ]; then
+	sed 's/^/    /' /tmp/netwatch-start.log
+fi
+
+# 退出码不可信，以进程是否真的起来为准
+i=0
+while [ $i -lt 6 ]; do
+	sleep 1
+	if is_running; then break; fi
+	i=$((i + 1))
+done
+
+if is_running; then
+	echo "    OK: 进程已启动"
+else
+	echo "!! 服务未能启动，最近日志："
+	logread -e netwatch 2>/dev/null | tail -n 12 | sed 's/^/    /'
+	echo "    完整日志：logread -e netwatch"
+fi
 
 LANIP="$(uci -q get network.lan.ipaddr || true)"
 [ -n "$LANIP" ] || LANIP="$(ip -4 addr show br-lan 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n1)"
@@ -225,11 +266,23 @@ probe() {
 	fi
 }
 
-probe "http://127.0.0.1:${PORT}/api/health"
-case $? in
-	0) echo "    OK: 服务已响应" ;;
+HEALTH=2
+if command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || command -v uclient-fetch >/dev/null 2>&1; then
+	i=0
+	while [ $i -lt 6 ]; do
+		if probe "http://127.0.0.1:${PORT}/api/health"; then
+			HEALTH=0
+			break
+		fi
+		HEALTH=1
+		sleep 1
+		i=$((i + 1))
+	done
+fi
+case "$HEALTH" in
+	0) echo "    OK: HTTP 已响应 http://127.0.0.1:${PORT}/api/health" ;;
+	1) echo "!! 进程在跑但 HTTP 无响应，请检查日志：logread -e netwatch" ;;
 	2) echo "    (跳过健康检查：系统无 curl / wget / uclient-fetch)" ;;
-	*) echo "!! 服务未响应，请检查日志：logread -e netwatch" ;;
 esac
 
 cat <<EOF
