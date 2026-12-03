@@ -5,3 +5,8 @@ __pycache__/
 *.db-wal
 *.db-shm
 .tmp_*
+
+# 本地打包产物（正式包由 CI 构建并上传到 Release）
+netwatch.tar.gz
+netwatch.tar.gz.sha256
+*.tar.gz

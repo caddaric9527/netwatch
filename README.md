@@ -170,7 +170,8 @@ netwatch/
 ├── get.sh               # 在线一键安装引导脚本
 ├── LICENSING.md         # 双许可说明（MIT 或 GPL-2.0，二选一）
 ├── LICENSE-MIT          # MIT 全文
-└── LICENSE-GPL-2.0      # GPL-2.0 全文
+├── LICENSE-GPL-2.0      # GPL-2.0 全文
+└── .github/workflows/   # release.yml：打标签自动发版
 ```
 
 运行时目录：`/usr/lib/netwatch`（程序）、`/etc/netwatch/netwatch.db`（数据）。
@@ -185,3 +186,34 @@ netwatch/
 | [GPL-2.0](LICENSE-GPL-2.0) | 要把它并进 GPL 作品（如 OpenWrt / iStoreOS 固件镜像）一起分发 |
 
 SPDX 标识：`MIT OR GPL-2.0-only`。注意这是**二选一**，不是两个许可同时生效——它们的条款互相冲突，同一份副本只能由一个许可约束。详见 [LICENSING.md](LICENSING.md)。
+
+## 发版（维护者）
+
+发布由 GitHub Actions 自动完成，不要手动传附件：
+
+```sh
+# 1. 改版本号（唯一需要手改的地方）
+sed -i 's/^VERSION = ".*"/VERSION = "1.1.3"/' netwatch.py
+git commit -am "chore(release): v1.1.3"
+git push origin main
+
+# 2. 打附注标签并推送，触发发版
+git tag -a v1.1.3 -m "netwatch v1.1.3
+
+这里写发布说明，会原样成为 Release 正文。"
+git push origin v1.1.3
+```
+
+workflow 会依次做：
+
+1. 校验标签与 `netwatch.py` 里的 `VERSION` 一致（不一致直接失败，避免发出错版本）
+2. Python / shell 语法检查 + mock 数据源冒烟测试
+3. `git archive` 打包为 `netwatch.tar.gz`（顶层目录 `netwatch/`，LF 换行，产物可复现）
+4. 校验包内关键文件齐全，生成 `netwatch.tar.gz.sha256`
+5. 用标签注释作正文，追加校验和，创建 Release 并上传两个附件
+
+注意事项：
+
+- 附件名**必须**保持 `netwatch.tar.gz`，`get.sh` 依赖 `releases/latest/download/netwatch.tar.gz` 这个固定路径
+- 想只验证构建不发布，可在 Actions 页面手动触发一次（`workflow_dispatch`），此时跳过版本比对与发布
+- 标签注释即发布说明，写清楚改了什么
