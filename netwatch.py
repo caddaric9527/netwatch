@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
+# Copyright (c) 2026 caddaric <https://github.com/caddaric9527>
 """
 netwatch - iStoreOS / OpenWrt 设备连接与断开时间记录
 

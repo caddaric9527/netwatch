@@ -1,4 +1,6 @@
 #!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
+# Copyright (c) 2026 caddaric <https://github.com/caddaric9527>
 # netwatch - 设备连接 / 断开时间记录服务
 # 配置：uci set netwatch.main.port=8765 && uci commit netwatch
 

@@ -119,7 +119,21 @@ netwatch/
 ├── etc/netwatch.config  # 默认配置 → /etc/config/netwatch
 ├── docs/                # 界面截图
 ├── install.sh
-└── uninstall.sh
+├── uninstall.sh
+├── LICENSE              # 双许可说明（MIT 或 GPL-2.0，二选一）
+├── LICENSE-MIT
+└── LICENSE-GPL-2.0
 ```
 
 运行时目录：`/usr/lib/netwatch`（程序）、`/etc/netwatch/netwatch.db`（数据）。
+
+## 许可证
+
+本项目**双许可**，你可任选其一：
+
+| 许可 | 适用场景 |
+|---|---|
+| [MIT](LICENSE-MIT) | 想最省事：自由修改、商用、闭源分发，只需保留版权声明 |
+| [GPL-2.0](LICENSE-GPL-2.0) | 要把它并进 GPL 作品（如 OpenWrt / iStoreOS 固件镜像）一起分发 |
+
+SPDX 标识：`MIT OR GPL-2.0-only`。注意这是**二选一**，不是两个许可同时生效——它们的条款互相冲突，同一份副本只能由一个许可约束。详见 [LICENSE](LICENSE)。

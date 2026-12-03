@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
+# Copyright (c) 2026 caddaric <https://github.com/caddaric9527>
 # netwatch 一键安装（iStoreOS / OpenWrt）
 # 用法：
 #   sh install.sh                 # 默认端口 8765
@@ -21,7 +23,7 @@ while [ $# -gt 0 ]; do
 		--port) PORT="$2"; shift 2 ;;
 		--mock) MOCK=1; shift ;;
 		--auth) AUTH_USER="${2%%:*}"; AUTH_PASS="${2#*:}"; shift 2 ;;
-		-h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+		-h|--help) sed -n '5,9p' "$0"; exit 0 ;;
 		*) echo "未知参数：$1"; exit 1 ;;
 	esac
 done
@@ -50,6 +52,10 @@ rm -rf "$DEST/web"
 cp -f "$SRC/netwatch.py" "$DEST/netwatch.py"
 cp -r "$SRC/web" "$DEST/web"
 chmod 755 "$DEST/netwatch.py"
+# 许可证随程序一并安装（GPL-2.0 要求分发时附带许可全文）
+for f in LICENSE LICENSE-MIT LICENSE-GPL-2.0; do
+	[ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$DEST/$f"
+done
 
 echo "==> 安装服务脚本"
 cp -f "$SRC/etc/netwatch.init" "$INIT"
