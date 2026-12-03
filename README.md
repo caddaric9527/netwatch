@@ -54,7 +54,7 @@ wget -qO- https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | 
 curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | sh
 ```
 
-`get.sh` 会依次做：检查 root → 下载对应 Release 包 → 校验 SHA256 → 解压到 `/tmp` → 调用 `install.sh` → 清理临时文件。任何一步失败都会立刻中止，不会留下半装状态。
+`get.sh` 会依次做：检查 root → 下载最新 Release 包 → 校验 SHA256 → 解压到 `/tmp` → 调用 `install.sh` → 清理临时文件。任何一步失败都会立刻中止，不会留下半装状态。
 
 装到非默认端口，参数透传给 `install.sh`：
 
@@ -62,10 +62,10 @@ curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh |
 curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | sh -s -- --port 9000
 ```
 
-指定版本（默认用脚本内置版本）：
+指定版本（默认拉取最新 Release，一般用不到）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.1 sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.2 sh
 ```
 
 > 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
@@ -85,9 +85,15 @@ sh install.sh
 
 ```sh
 cd /tmp
-wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/latest/download/netwatch-1.1.1.tar.gz
-tar -xzf netwatch.tar.gz && cd netwatch-1.1.1
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/latest/download/netwatch.tar.gz
+tar -xzf netwatch.tar.gz && cd netwatch
 sh install.sh
+```
+
+Release 附件固定命名为 `netwatch.tar.gz`，所以上面这条链接永远指向最新版，不需要知道版本号。想装指定版本就换掉 `latest` 那一段：
+
+```sh
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.2/netwatch.tar.gz
 ```
 
 安装完成后浏览器打开 `http://<路由器IP>:8765`。
