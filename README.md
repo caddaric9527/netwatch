@@ -51,6 +51,15 @@ sh install.sh
 
 安装完成后浏览器打开 `http://<路由器IP>:8765`。
 
+路由器能上网的话，也可以直接拉 Release 包安装：
+
+```sh
+cd /tmp
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/latest/download/netwatch-1.1.0.tar.gz
+tar -xzf netwatch.tar.gz && cd netwatch-1.1.0
+sh install.sh
+```
+
 常用变体：
 
 ```sh
