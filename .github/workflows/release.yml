@@ -1,6 +1,6 @@
 name: release
 
-# 推送 v1.1.2 这样的标签即自动打包并发布 Release。
+# 推送 v1.0.0 这样的标签即自动打包并发布 Release。
 # 附件固定命名 netwatch.tar.gz / netwatch.tar.gz.sha256，
 # 因为 get.sh 走的是 releases/latest/download/netwatch.tar.gz。
 on:

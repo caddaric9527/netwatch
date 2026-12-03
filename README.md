@@ -67,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh |
 指定版本（默认拉取最新 Release，一般用不到）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.6 sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.0.0 sh
 ```
 
 > 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
@@ -95,7 +95,7 @@ sh install.sh
 Release 附件固定命名为 `netwatch.tar.gz`，所以上面这条链接永远指向最新版，不需要知道版本号。想装指定版本就换掉 `latest` 那一段：
 
 ```sh
-wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.6/netwatch.tar.gz
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.0.0/netwatch.tar.gz
 ```
 
 安装完成后浏览器打开 `http://<路由器IP>:8765`。
@@ -166,7 +166,7 @@ grep DISTRIB_RELEASE /etc/openwrt_release
 | `24.10.x` / `23.05.x` / `22.03.x` | opkg | `opkg update && opkg install …` |
 | `25.12.x` 及以后 | apk | `apk update && apk add …` |
 
-1.1.3 起的安装脚本会自动判断，不需要手动选。手动装依赖如下：
+安装脚本会自动判断，不需要手动选。手动装依赖如下：
 
 ```sh
 opkg update && opkg install python3-light python3-sqlite3 python3-email python3-urllib  # 24.10 及更早
@@ -183,7 +183,7 @@ apk  update && apk  add     python3-light python3-sqlite3 python3-email python3-
 
 这是 `rc.common` 在服务**尚未运行时执行 stop** 触发的 procd 报错（ubus 返回 `NOT_FOUND`），属于良性提示，服务本身通常已经起来了——OpenClash 等插件在 25.12 上也有同样现象。
 
-1.1.4 起的安装脚本不再依赖 init 脚本的退出码：先收掉旧进程，再 `start`，并以**进程是否真的存在**为判断依据。手动确认：
+安装脚本不依赖 init 脚本的退出码：先收掉旧进程，再 `start`，并以**进程是否真的存在**为判断依据。手动确认：
 
 ```sh
 /etc/init.d/netwatch status
@@ -198,18 +198,18 @@ wget -qO- http://127.0.0.1:8765/api/health
 
 `http.server.HTTPServer.server_bind()` 末尾要算 `socket.getfqdn(host)`，`getfqdn("0.0.0.0")` 会把主机名交给 `socket.gethostbyaddr()`，而 CPython 用 `idna` codec 解析这个参数。OpenWrt 的 `python3-light` 把 `encodings.idna` 拆了出去，于是直接 `LookupError` —— 它**不是** `OSError`，`getfqdn` 内部的 `except error` 也抓不到，所以和端口、和 DNS 配置都无关。
 
-1.1.6 起 `NetwatchHTTPServer` 自己实现了 `server_bind()`，不再调用 `getfqdn`，不需要额外装包。确认是不是这个原因：
+`NetwatchHTTPServer` 自己实现了 `server_bind()`，不调用 `getfqdn`，因此不需要额外装包。确认是不是这个原因：
 
 ```sh
 python3 /usr/lib/netwatch/netwatch.py            # 前台跑一次，Ctrl-C 退出，能直接看到异常
 python3 -c "import socket; print(socket.getfqdn('0.0.0.0'))"
 ```
 
-第二行若报 `LookupError: unknown encoding: idna` 即是此问题（升级到 1.1.6 即可；急着用也可以 `apk add python3-codecs` / `opkg install python3-codecs` 补上 codec，但没必要）。
+第二行若报 `LookupError: unknown encoding: idna` 即是此问题（升级到最新版即可；急着用也可以 `apk add python3-codecs` / `opkg install python3-codecs` 补上 codec，但没必要）。
 
 **2. 端口被别的进程占用（`OSError: [Errno 98] Address already in use`）**
 
-崩溃或换版本留下的孤儿进程 procd 不认领，`restart` 杀不掉，新实例抢不到端口。1.1.5 起安装脚本会先清理残留进程；端口仍被别的程序占着就自动改用下一个空闲端口并写回 UCI。
+崩溃或换版本留下的孤儿进程 procd 不认领，`restart` 杀不掉，新实例抢不到端口。安装脚本会先清理残留进程；端口仍被别的程序占着就自动改用下一个空闲端口并写回 UCI。
 
 手动排查占用者（路由器上没有 lsof）：
 
@@ -225,7 +225,9 @@ grep -n ":223D " /proc/net/tcp          # 8765 = 0x223D，状态 0A = LISTEN
 uci set netwatch.main.port=8766 && uci commit netwatch && /etc/init.d/netwatch restart
 ```
 
-> 1.1.5 之前遇到这类崩溃，`logread -e netwatch` 会只留下 `File "...netwatch.py"` 而没有异常原因——procd 把 stdout 记成 `python3[pid]`，过滤器把不含 `netwatch` 的行（包括 `OSError:`/`LookupError:` 那行）全丢了。1.1.5 起每行日志都带 `[netwatch]` 前缀。
+> 日志每行都带 `[netwatch]` 前缀。procd 把 stdout 记成 `python3[pid]`，
+> 不带前缀的话 `logread -e netwatch` 会把 `OSError:` / `LookupError:` 这些
+> 不含 `netwatch` 的行过滤掉，只剩没头没尾的堆栈。
 
 ### 服务起不来
 
@@ -246,8 +248,7 @@ uci commit netwatch && /etc/init.d/netwatch restart
 1. 时间精度为采集周期（默认 10 秒），断开时间最多滞后一个宽限期 + 一个周期。
 2. 设备首次被发现时记录 `first_seen`，此前的历史无法补记。
 3. 停机期间（重启、断电）的上下线事件无法补记；重启后仍在线且在会话表中的设备会延续为同一会话。
-4. 从 1.0（含流量统计）升级时，数据库会自动迁移，`samples` 表与流量字段被丢弃，设备、别名、会话历史保留。
-5. 从 1.1.2 及更早升级不用改配置：新增的 `netwatch.main.python` 选项由安装脚本写入，旧配置缺这一项时服务会自动回退到 PATH 中的 `python3`。
+4. 若数据库来自含流量统计的早期构建，首次启动会自动迁移：`samples` 表与流量字段被丢弃，设备、别名、会话历史保留。
 
 ## 目录结构
 
