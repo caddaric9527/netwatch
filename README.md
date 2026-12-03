@@ -33,12 +33,14 @@ iStoreOS / OpenWrt 上的**设备连接与断开时间记录**工具。
 
 | 项目 | 要求 |
 |---|---|
-| 系统 | iStoreOS / OpenWrt 21.02+ |
-| 运行时 | `python3-light`、`python3-sqlite3`（约 8 MB） |
+| 系统 | iStoreOS / OpenWrt 21.02+（opkg 与 apk 两种包管理器都支持） |
+| 运行时 | `python3-light`、`python3-sqlite3`、`python3-email`、`python3-urllib` |
 | 内存占用 | 常驻约 15 MB |
 | 磁盘占用 | 30 台设备约 1 MB/月（纯时间记录，体积很小） |
 
-安装脚本会自动补齐依赖。
+安装脚本会自动识别包管理器补齐依赖，并以实际 `import` 通过作为判断标准（只要解释器能跑起来但缺 `sqlite3`，会自动补装缺失模块）。
+
+> **Python 包不用手动挑**：OpenWrt 把 `sqlite3`、`email`、`urllib` 从 `python3-light` 里拆成了独立包，`http.server` 依赖 `email`，所以四个包缺一不可。装完 `python3-light` 却没装 `python3-email` 时，服务会在启动时报 `ModuleNotFoundError: No module named 'email'`。
 
 ## 安装
 
@@ -65,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh |
 指定版本（默认拉取最新 Release，一般用不到）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.2 sh
+curl -fsSL https://raw.githubusercontent.com/caddaric9527/netwatch/main/get.sh | NETWATCH_VERSION=1.1.3 sh
 ```
 
 > 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
@@ -93,7 +95,7 @@ sh install.sh
 Release 附件固定命名为 `netwatch.tar.gz`，所以上面这条链接永远指向最新版，不需要知道版本号。想装指定版本就换掉 `latest` 那一段：
 
 ```sh
-wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.2/netwatch.tar.gz
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.1.3/netwatch.tar.gz
 ```
 
 安装完成后浏览器打开 `http://<路由器IP>:8765`。
@@ -149,12 +151,55 @@ sqlite3 /etc/netwatch/netwatch.db '.tables'
 - **会话**：一次「上线 → 下线」记一条 session。设备在宽限期内重新出现（如 Wi-Fi 漫游）不会断开重建，避免产生碎片记录。
 - **进程重启**：未关闭的会话会被接管，不会把同一段在线拆成两条。
 
+## 故障排查
+
+### `opkg: not found`
+
+iStoreOS / OpenWrt **25.12 起包管理器从 opkg 换成了 apk**（跟随上游迁移），24.10 及更早仍是 opkg。判断方法：
+
+```sh
+grep DISTRIB_RELEASE /etc/openwrt_release
+```
+
+| 输出 | 系统线 | 装包命令 |
+|---|---|---|
+| `24.10.x` / `23.05.x` / `22.03.x` | opkg | `opkg update && opkg install …` |
+| `25.12.x` 及以后 | apk | `apk update && apk add …` |
+
+1.1.3 起的安装脚本会自动判断，不需要手动选。手动装依赖如下：
+
+```sh
+opkg update && opkg install python3-light python3-sqlite3 python3-email python3-urllib  # 24.10 及更早
+apk  update && apk  add     python3-light python3-sqlite3 python3-email python3-urllib  # 25.12 及以后
+```
+
+### 依赖装不上
+
+`install.sh` 失败时会打印一段「环境诊断」（固件版本、包管理器、python3 路径、PATH）和包管理器最近 12 行输出，可直接贴出来定位。完整日志在 `/tmp/netwatch-install.log`。
+
+系统里既没有 opkg 也没有 apk 的精简固件，可走 LuCI「系统 → 软件包」或 iStore 商店搜索 `python3` 安装，装完再跑一次 `sh install.sh`。
+
+### 服务起不来
+
+```sh
+/etc/init.d/netwatch status
+logread -e netwatch
+```
+
+常见原因是解释了路径变化（重装 Python、换固件）。服务脚本优先用 `uci get netwatch.main.python` 记录的路径，失效时回退到 PATH 中的 `python3`；也可手动指定：
+
+```sh
+uci set netwatch.main.python=/usr/bin/python3.11
+uci commit netwatch && /etc/init.d/netwatch restart
+```
+
 ## 说明
 
 1. 时间精度为采集周期（默认 10 秒），断开时间最多滞后一个宽限期 + 一个周期。
 2. 设备首次被发现时记录 `first_seen`，此前的历史无法补记。
 3. 停机期间（重启、断电）的上下线事件无法补记；重启后仍在线且在会话表中的设备会延续为同一会话。
 4. 从 1.0（含流量统计）升级时，数据库会自动迁移，`samples` 表与流量字段被丢弃，设备、别名、会话历史保留。
+5. 从 1.1.2 及更早升级不用改配置：新增的 `netwatch.main.python` 选项由安装脚本写入，旧配置缺这一项时服务会自动回退到 PATH 中的 `python3`。
 
 ## 目录结构
 
@@ -193,15 +238,15 @@ SPDX 标识：`MIT OR GPL-2.0-only`。注意这是**二选一**，不是两个�
 
 ```sh
 # 1. 改版本号（唯一需要手改的地方）
-sed -i 's/^VERSION = ".*"/VERSION = "1.1.3"/' netwatch.py
-git commit -am "chore(release): v1.1.3"
+sed -i 's/^VERSION = ".*"/VERSION = "1.2.0"/' netwatch.py
+git commit -am "chore(release): v1.2.0"
 git push origin main
 
 # 2. 打附注标签并推送，触发发版
-git tag -a v1.1.3 -m "netwatch v1.1.3
+git tag -a v1.2.0 -m "netwatch v1.2.0
 
 这里写发布说明，会原样成为 Release 正文。"
-git push origin v1.1.3
+git push origin v1.2.0
 ```
 
 workflow 会依次做：
