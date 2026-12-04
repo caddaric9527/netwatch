@@ -85,7 +85,7 @@ curl -fsSL $GET | sh -s -- --mock                    # 模拟数据预览界面
 **指定版本**（默认拉最新 Release，一般用不到）：
 
 ```sh
-curl -fsSL $GET | NETWATCH_VERSION=1.0.0 sh
+curl -fsSL $GET | NETWATCH_VERSION=1.0.1 sh
 ```
 
 > 一键安装的实质是执行远端脚本。介意的话可以先看一眼再跑：
@@ -113,7 +113,7 @@ sh install.sh
 附件名固定为 `netwatch.tar.gz`，所以 `releases/latest/download/...` 这条链接永远指向最新版，不必知道版本号。要装指定版本就替换路径里的 `latest`：
 
 ```sh
-wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.0.0/netwatch.tar.gz
+wget -O netwatch.tar.gz https://github.com/caddaric9527/netwatch/releases/download/v1.0.1/netwatch.tar.gz
 ```
 
 ### 卸载
