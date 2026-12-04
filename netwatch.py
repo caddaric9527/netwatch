@@ -19,7 +19,7 @@ netwatch - iStoreOS / OpenWrt 设备连接与断开时间记录
   NETWATCH_PORT          监听端口，默认 8765
   NETWATCH_LAN           LAN 网桥，默认 br-lan
   NETWATCH_INTERVAL      采集周期（秒），默认 10
-  NETWATCH_OFFLINE_GRACE 离线判定宽限（秒），默认 30
+  NETWATCH_OFFLINE_GRACE 离线判定宽限（秒），默认 60
   NETWATCH_SESSION_RETENTION 会话保留（天），默认 90
   NETWATCH_USER / NETWATCH_PASS  HTTP Basic 认证（可选）
   NETWATCH_MOCK=1        模拟数据源，用于本地调试
@@ -60,7 +60,7 @@ HOST = os.environ.get("NETWATCH_HOST", "0.0.0.0")
 PORT = env_int("NETWATCH_PORT", 8765)
 LAN_IFACE = os.environ.get("NETWATCH_LAN", "br-lan")
 INTERVAL = max(3, env_int("NETWATCH_INTERVAL", 10))
-OFFLINE_GRACE = max(0, env_int("NETWATCH_OFFLINE_GRACE", 30))
+OFFLINE_GRACE = max(0, env_int("NETWATCH_OFFLINE_GRACE", 60))
 SESSION_RETENTION_D = env_int("NETWATCH_SESSION_RETENTION", 90)
 MOCK = os.environ.get("NETWATCH_MOCK", "") == "1"
 AUTH_USER = os.environ.get("NETWATCH_USER", "")

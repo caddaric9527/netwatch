@@ -147,7 +147,7 @@ sh uninstall.sh -p     # 连数据一起删除
 | `netwatch.main.host` | `0.0.0.0` | 监听地址，只想内网访问可留默认 |
 | `netwatch.main.lan` | `br-lan` | LAN 网桥名（iStoreOS 默认 `br-lan`） |
 | `netwatch.main.interval` | `10` | 采集周期（秒），最小 3 |
-| `netwatch.main.offline_grace` | `30` | 离线判定宽限（秒），避免漫游抖动误判 |
+| `netwatch.main.offline_grace` | `60` | 离线判定宽限（秒），避免漫游抖动误判 |
 | `netwatch.main.user` | 空 | HTTP Basic 用户名，留空不启用认证 |
 | `netwatch.main.password` | 空 | HTTP Basic 密码 |
 | `netwatch.main.mock` | `0` | `1` = 使用模拟数据（调试用） |
@@ -155,7 +155,7 @@ sh uninstall.sh -p     # 连数据一起删除
 
 ```sh
 uci set netwatch.main.port=9000
-uci set netwatch.main.offline_grace=60
+uci set netwatch.main.offline_grace=120
 uci commit netwatch
 /etc/init.d/netwatch restart
 ```
@@ -309,7 +309,7 @@ uci commit netwatch && /etc/init.d/netwatch restart
 
 ## 已知限制
 
-1. **时间精度**等于采集周期（默认 10 秒），断开时间最多滞后「一个宽限期 + 一个周期」。
+1. **时间精度**等于采集周期（默认 10 秒），断开时间最多滞后「一个宽限期 + 一个周期」（默认 60 + 10 秒）。
 2. **无法补记历史**：设备首次被发现时才写 `first_seen`，此前的连接无从得知。
 3. **停机期间的上下线无法补记**：重启或断电时发生的连断不会出现在事件流里；重启后仍在线且在会话表中的设备会延续为同一条会话。
 4. **旧库自动迁移**：若数据库来自含流量统计的早期构建，首次启动会丢弃 `samples` 表与流量字段，保留设备、别名与会话历史。

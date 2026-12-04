@@ -25,7 +25,7 @@ start_service() {
 	config_get host        main host          0.0.0.0
 	config_get lan         main lan           br-lan
 	config_get interval    main interval      10
-	config_get grace       main offline_grace 30
+	config_get grace       main offline_grace 60
 	config_get user        main user          ""
 	config_get passwd      main password      ""
 	config_get mock        main mock          0
