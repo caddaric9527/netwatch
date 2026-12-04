@@ -558,7 +558,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"sessions": self.api_sessions(mac)})
         if path == "/api/health":
             return self._json({"ok": True, "version": VERSION, "mock": MOCK,
-                               "lan": LAN_IFACE, "interval": INTERVAL})
+                               "lan": LAN_IFACE, "interval": INTERVAL,
+                               "grace": OFFLINE_GRACE})
         return self._json({"error": "not found"}, 404)
 
     def _post(self, path, body):
